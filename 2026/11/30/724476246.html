@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+    <head prefix="og: https://ogp.me/ns#">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  
+  <script>if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('js-reveal')</script>
+  
+  
+  <title>GitLab 19.6 CE 右侧空白 Duo 面板关不掉：现象、原因与解决 - Shane</title>
+  
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="alternate icon" type="image/png" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  
+  
+    <link rel='manifest' href='/manifest.json'>
+  
+
+  
+  
+  
+  <meta property="og:title" content="GitLab 19.6 CE 右侧空白 Duo 面板关不掉：现象、原因与解决 - Shane" />
+  
+  <meta property="og:type" content="article" />
+  
+  <meta property="og:url" content="https://shane-ss.github.io/2026/11/30/724476246.html" />
+  
+  <meta property="og:image" content="/icon-512.png" />
+  
+  <meta property="og:article:published_time" content="2026-11-30T18:00:00.000Z" />
+  
+  <meta property="og:article:author" content="Shane" />
+  
+  
+
+  
+<link rel="stylesheet" href="/css/var.css">
+
+  
+<link rel="stylesheet" href="/css/main.css">
+
+  
+<link rel="stylesheet" href="/css/typography.css">
+
+  
+<link rel="stylesheet" href="/css/code-highlighting.css">
+
+  
+<link rel="stylesheet" href="/css/components.css">
+
+  
+<link rel="stylesheet" href="/css/nav.css">
+
+  
+<link rel="stylesheet" href="/css/paginator.css">
+
+  
+<link rel="stylesheet" href="/css/footer.css">
+
+  
+<link rel="stylesheet" href="/css/post-list.css">
+
+  
+  
+  
+<link rel="stylesheet" href="/css/toc.css">
+
+  
+  
+  
+  
+  
+<link rel="stylesheet" href="/css/post.css">
+
+  
+  
+  
+  
+  
+
+  
+<meta name="generator" content="Hexo 7.3.0"></head>
+    <body
+        data-color-scheme="auto"
+        data-uppercase-categories="false"
+        
+        data-config-root="/"
+        
+        data-toc="true"
+        data-toc-max-depth="2"
+        
+        
+    >
+        <nav id="theme-nav">
+    <div class="inner">
+        <a class="title" href="/"><img class="nav-logo" src="/logo.svg" alt="" width="24" height="24">Shane</a>
+        <div class="nav-arrow"></div>
+        <div class="nav-items">
+            <a class="nav-item nav-item-home" href="/">主页</a>
+            
+            
+            <a class="nav-item" href="/archives/">归档</a>
+            
+            
+            
+            <a class="nav-item" href="/tags/">标签</a>
+            
+            
+            
+            <a class="nav-item nav-item-github nav-item-icon" href="https://github.com/shane-ss" target="_blank" aria-label="GitHub">&nbsp;</a>
+            
+            
+        </div>
+    </div>
+</nav>
+        
+<div class="reading-progress" aria-hidden="true"></div>
+<article class="post">
+    <div class="meta">
+        
+
+        <div class="date" id="date">
+            
+            <time datetime="2026-11-30T18:00:00.000Z">2026年11月30日</time>
+            
+            <span>约 4 分钟</span>
+        </div>
+
+        <h1 class="title">GitLab 19.6 CE 右侧空白 Duo 面板关不掉：现象、原因与解决</h1>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="content">
+        <p>GitLab 19.6 CE 的新界面右侧会出现一个空白、无法关闭的 Duo 动态面板，CE 版没有任何开关能关掉它。最后的办法是让 GitLab 自带的 Nginx 用 <code>sub_filter</code> 往每个页面注入一行 CSS 把它隐藏，对所有用户、所有浏览器都生效，也不需要联网。</p>
+<h1 id="环境"><a href="#环境" class="headerlink" title="环境"></a>环境</h1><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>宿主系统</td>
+<td>Windows 10 专业版</td>
+</tr>
+<tr>
+<td>运行环境</td>
+<td>WSL2 + Ubuntu 24.04</td>
+</tr>
+<tr>
+<td>GitLab</td>
+<td>CE 19.6（Omnibus 安装包）</td>
+</tr>
+<tr>
+<td>浏览器</td>
+<td>Microsoft Edge</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>内网团队 Git 服务器，不连外网</td>
+</tr>
+</tbody></table>
+<h1 id="现象"><a href="#现象" class="headerlink" title="现象"></a>现象</h1><p>安装完成后用 root 登录，页面右侧出现一块约 781px 宽的纯黑区域，盖住了主内容的右半部分。它没有关闭按钮，按 Esc 无效，刷新、换页面后依然存在。</p>
+<p>用 F12 检查元素，它是一个只含“拖动调宽度”手柄、没有任何内容的容器：</p>
+<figure class="highlight html"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="tag">&lt;<span class="name">div</span> <span class="attr">class</span>=<span class="string">&quot;paneled-view-portal&quot;</span> <span class="attr">id</span>=<span class="string">&quot;contextual-panel-portal&quot;</span> <span class="attr">style</span>=<span class="string">&quot;width: 781px; flex: 0 0 auto;&quot;</span>&gt;</span></span><br><span class="line">  <span class="tag">&lt;<span class="name">section</span> <span class="attr">data-gitlab-vue3-app</span>=<span class="string">&quot;PanelWidthResizerRoot&quot;</span>&gt;</span></span><br><span class="line">    <span class="tag">&lt;<span class="name">div</span> <span class="attr">class</span>=<span class="string">&quot;drag-handle ...&quot;</span> <span class="attr">role</span>=<span class="string">&quot;separator&quot;</span> <span class="attr">aria-label</span>=<span class="string">&quot;调整动态面板大小&quot;</span></span></span><br><span class="line"><span class="tag">         <span class="attr">aria-valuemin</span>=<span class="string">&quot;400&quot;</span> <span class="attr">aria-valuemax</span>=<span class="string">&quot;892&quot;</span> <span class="attr">aria-valuenow</span>=<span class="string">&quot;781&quot;</span>&gt;</span><span class="tag">&lt;/<span class="name">div</span>&gt;</span></span><br><span class="line">  <span class="tag">&lt;/<span class="name">section</span>&gt;</span></span><br><span class="line"><span class="tag">&lt;/<span class="name">div</span>&gt;</span></span><br></pre></td></tr></table></figure>
+
+<h1 id="排查过程"><a href="#排查过程" class="headerlink" title="排查过程"></a>排查过程</h1><p>按顺序试了下面这些办法，逐项排除后确认服务端和客户端都没有开关。</p>
+<table>
+<thead>
+<tr>
+<th>尝试</th>
+<th>结果</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Esc、Ctrl+F5 强制刷新</td>
+<td>无效</td>
+<td>不是一次性的渲染问题</td>
+</tr>
+<tr>
+<td>F12 → 应用程序 → 清除站点数据</td>
+<td>重新登录后又出现</td>
+<td>面板状态不存在浏览器本地</td>
+</tr>
+<tr>
+<td>管理区里找 GitLab Duo 关闭开关</td>
+<td>CE 的管理区没有 GitLab Duo 菜单</td>
+<td>Duo 可用性设置只在 Premium &#x2F; Ultimate 提供</td>
+</tr>
+<tr>
+<td>搜索功能开关定义文件</td>
+<td>只找到 <code>mfe_duo_chat_poc</code>、<code>orbit_code_intelligence</code></td>
+<td>前者默认关闭（wip），只决定面板里用微前端渲染 Duo Chat，与面板是否出现无关</td>
+</tr>
+<tr>
+<td>查 root 的 <code>user_preference</code></td>
+<td>没有任何面板相关字段</td>
+<td>状态不跟着账号走</td>
+</tr>
+<tr>
+<td>控制台报错</td>
+<td>只有 snowplow 埋点和 gravatar 头像请求超时</td>
+<td>与面板无关（离线环境下另行关闭）</td>
+</tr>
+<tr>
+<td>Edge 装 Stylus 屏蔽</td>
+<td>可行，但每个同事都要装插件</td>
+<td>团队场景不合适，改为服务端处理</td>
+</tr>
+</tbody></table>
+<p>用到的命令：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 搜索与面板相关的功能开关</span></span><br><span class="line">grep -rlE <span class="string">&quot;panel|paneled&quot;</span> /opt/gitlab/embedded/service/gitlab-rails/config/feature_flags/ \</span><br><span class="line">  | xargs -n1 <span class="built_in">basename</span> | sed <span class="string">&#x27;s/.yml$//&#x27;</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># 查看 root 用户的界面偏好</span></span><br><span class="line"><span class="built_in">sudo</span> gitlab-rails runner <span class="string">&#x27;p User.find_by(username: &quot;root&quot;).user_preference.attributes.select &#123; |k, _| k =~ /panel|duo|ai|layout|nav/ &#125;&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<h1 id="原因"><a href="#原因" class="headerlink" title="原因"></a>原因</h1><p>GitLab 19.x 全面改用面板式界面，在页面最右侧预留了一个动态面板容器 <code>contextual-panel-portal</code>，用来放 GitLab Duo（AI 助手）和事项详情。</p>
+<p>CE 版没有 Duo 授权，面板里没有内容可放，但前端仍然渲染了容器并给了宽度；关闭按钮属于面板内容，内容为空也就没有关闭入口。管理 Duo 的后台设置又只在付费版提供，所以在 CE 里既关不掉、也隐藏不了。</p>
+<p>从排查结果看，这是新界面在“没有 Duo”场景下的前端缺陷，而不是配置错误。</p>
+<h1 id="解决方法"><a href="#解决方法" class="headerlink" title="解决方法"></a>解决方法</h1><p>思路：让 GitLab 自带的 Nginx 在返回每个页面时，把 <code>&lt;/head&gt;</code> 替换成“隐藏面板的 CSS + <code>&lt;/head&gt;</code>”。只改服务器一处，所有用户、所有浏览器都生效。</p>
+<ol>
+<li><p>确认自带的 Nginx 编译了 <code>sub_filter</code> 模块，输出 <code>with-http_sub_module</code> 即可：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">/opt/gitlab/embedded/sbin/nginx -V 2&gt;&amp;1 | grep -o with-http_sub_module</span><br></pre></td></tr></table></figure>
+</li>
+<li><p>在 <code>/etc/gitlab/gitlab.rb</code> 末尾追加配置：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> <span class="built_in">tee</span> -a /etc/gitlab/gitlab.rb &gt; /dev/null &lt;&lt;<span class="string">&#x27;EOF&#x27;</span></span><br><span class="line"></span><br><span class="line"><span class="comment">## ---- 隐藏 19.6 CE 右侧空白 Duo 面板（官方修复后删除这一段）----</span></span><br><span class="line">nginx[<span class="string">&#x27;custom_gitlab_server_config&#x27;</span>] = &lt;&lt;~<span class="string">&#x27;NGX&#x27;</span></span><br><span class="line">  sub_filter <span class="string">&#x27;&lt;/head&gt;&#x27;</span> <span class="string">&#x27;&lt;style&gt;#contextual-panel-portal&#123;display:none!important&#125;&lt;/style&gt;&lt;/head&gt;&#x27;</span>;</span><br><span class="line">  sub_filter_once on;</span><br><span class="line">NGX</span><br><span class="line">nginx[<span class="string">&#x27;proxy_set_headers&#x27;</span>] = &#123; <span class="string">&quot;Accept-Encoding&quot;</span> =&gt; <span class="string">&quot;&quot;</span> &#125;</span><br><span class="line">EOF</span><br></pre></td></tr></table></figure>
+
+<p><code>Accept-Encoding &quot;&quot;</code> 让后端返回未压缩的页面，否则 Nginx 在 gzip 内容里找不到 <code>&lt;/head&gt;</code>，替换不会生效。Nginx 发给浏览器时仍会自己压缩，不影响传输。</p>
+</li>
+<li><p>应用配置，最后显示 <code>gitlab Reconfigured!</code> 即成功：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> gitlab-ctl reconfigure</span><br></pre></td></tr></table></figure>
+</li>
+<li><p>验证：下面的命令有输出，就说明 CSS 已插入页面；再到浏览器按 Ctrl+F5，黑框消失。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">curl -s http://localhost/users/sign_in | grep -o <span class="string">&#x27;contextual-panel-portal&#123;display:none&#x27;</span></span><br></pre></td></tr></table></figure></li>
+</ol>
+<h1 id="注意事项"><a href="#注意事项" class="headerlink" title="注意事项"></a>注意事项</h1><ul>
+<li><strong>副作用</strong>：这条 CSS 无条件隐藏面板，事项详情也无法在侧面板里打开。在事项列表过滤栏右侧的“显示选项”里关闭“在侧面板中打开事项”，改为整页打开。这是个人设置，每个用户都要关一次。</li>
+<li><strong>撤销</strong>：官方修复后，删掉 <code>gitlab.rb</code> 末尾这一段，再执行 <code>sudo gitlab-ctl reconfigure</code>。</li>
+<li><strong>离线环境顺手处理</strong>：排查时看到的 gravatar 和 snowplow 超时，可以在 <code>gitlab.rb</code> 里加上 <code>gitlab_rails[&#39;gravatar_enabled&#39;] = false</code> 和 <code>gitlab_rails[&#39;usage_ping_enabled&#39;] = false</code>，并在“管理区 → 设置 → 指标和分析”里关闭版本检查和各项上报。</li>
+<li><strong>其他办法</strong>：单人使用时，可以用 Stylus 插件加 <code>#contextual-panel-portal &#123; display: none !important; &#125;</code>；也可以卸载后改装旧版本并用 <code>apt-mark hold gitlab-ce</code> 锁定，但需要重新下载安装包，且不确定旧版本没有同样的问题。</li>
+</ul>
+
+    </div>
+
+    
+    <div class="about">
+        <h1>关于本文</h1>
+        <div class="details">
+            <p>由 Shane 撰写, 采用 <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc/4.0">CC BY-NC 4.0</a> 许可协议.</p>
+        </div>
+        
+        <p class="tags">
+            
+            <a href="/tags/GitLab/" class="tag">#GitLab</a><a href="/tags/Nginx/" class="tag">#Nginx</a><a href="/tags/WSL2/" class="tag">#WSL2</a><a href="/tags/运维/" class="tag">#运维</a>
+        </p>
+        
+    </div>
+    
+
+    <div class="container post-prev-next">
+        <a class="next"></a>
+        
+        <a href="/2026/11/02/852808280.html" class="prev">
+            <div>
+                <div class="text">
+                    <p class="label">上一篇</p>
+                    <h3 class="title">SM5396/BCM5396 排查丢包时值得盯的几个寄存器</h3>
+                </div>
+            </div>
+        </a>
+        
+    </div>
+
+    
+        
+        
+    
+</article>
+
+        <footer>
+    <div class="inner">
+        <div class="copyright">
+            <span>&copy; 2026 Shane</span><span class="sep">|</span><span>由 <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a> 驱动</span>
+            
+        </div>
+        
+        <div class="color-scheme-toggle" role="radiogroup" id="theme-color-scheme-toggle">
+            <label>
+                <input type="radio" value="light">
+                <span>浅色</span>
+            </label>
+            <label>
+                <input type="radio" value="dark">
+                <span>深色</span>
+            </label>
+            <label>
+                <input type="radio" value="auto">
+                <span>自动</span>
+            </label>
+        </div>
+        
+    </div>
+</footer>
+
+
+        
+<script src="/js/main.js"></script>
+
+        
+        
+        
+
+    </body>
+</html>
