@@ -96,6 +96,14 @@
   <% if (page.path != "index.html") { %>
   <%- css('css/post') %>
   <% } %>
+  <% if (page.content && page.content.indexOf('class="step-diagram"') !== -1) { %>
+  <%- css('css/step-diagram') %>
+  <script src="<%- url_for('/js/step-diagram.js') %>" defer></script>
+  <% } %>
+  <% if (page.content && page.content.indexOf('class="story"') !== -1) { %>
+  <%- css('css/story') %>
+  <script src="<%- url_for('/js/story.js') %>" defer></script>
+  <% } %>
   <% if (is_archive() || is_category() || is_tag() || (theme.search == true && page.type == 'search') || page.type == 'tags' || page.type == 'categories') { %>
   <%- css('css/archive') %>
   <% } %>

@@ -11,7 +11,7 @@
         data-rainbow-banner-colors="<%= theme.rainbow_banner_colors %>"
         <% } %>
         data-config-root="<%- config.root %>"
-        <% if (theme.toc == true) { %>
+        <% if (theme.toc == true && page.toc !== false) { %>
         data-toc="<%= theme.toc %>"
         data-toc-max-depth="<%= theme.toc_max_depth %>"
         <% } %>
