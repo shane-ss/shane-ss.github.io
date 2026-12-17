@@ -1,0 +1,395 @@
+/* Step diagram ({% stepdiagram %}). Colours follow the theme's light/dark
+   variables from var.css; the accents are Apple system colours. */
+
+body[data-color-scheme="auto"], body[data-color-scheme="light"] {
+  --sd-bg: #fbfbfd;
+  --sd-node: #fff;
+  --sd-line: #c7c7cc;
+  --sd-text: #1d1d1f;
+  --sd-sub: #6e6e73;
+  --sd-blue: #0071e3;
+  --sd-purple: #8944ab;
+  --sd-orange: #e8770b;
+  --sd-green: #248a3d;
+  --sd-tint: rgba(0, 113, 227, .10);
+  --sd-tint-purple: rgba(137, 68, 171, .12);
+  --sd-tint-orange: rgba(232, 119, 11, .12);
+  --sd-tint-green: rgba(36, 138, 61, .12);
+  --sd-shadow: 0 4px 24px rgba(0, 0, 0, .05);
+}
+
+@media (prefers-color-scheme: dark) {
+  body[data-color-scheme="auto"] {
+    --sd-bg: #0d0d0f;
+    --sd-node: #1c1c1e;
+    --sd-line: #48484a;
+    --sd-text: #f5f5f7;
+    --sd-sub: #a1a1a6;
+    --sd-blue: #2997ff;
+    --sd-purple: #bf5af2;
+    --sd-orange: #ff9f0a;
+    --sd-green: #30d158;
+    --sd-tint: rgba(41, 151, 255, .16);
+    --sd-tint-purple: rgba(191, 90, 242, .18);
+    --sd-tint-orange: rgba(255, 159, 10, .18);
+    --sd-tint-green: rgba(48, 209, 88, .18);
+    --sd-shadow: none;
+  }
+}
+
+body[data-color-scheme="dark"] {
+  --sd-bg: #0d0d0f;
+  --sd-node: #1c1c1e;
+  --sd-line: #48484a;
+  --sd-text: #f5f5f7;
+  --sd-sub: #a1a1a6;
+  --sd-blue: #2997ff;
+  --sd-purple: #bf5af2;
+  --sd-orange: #ff9f0a;
+  --sd-green: #30d158;
+  --sd-tint: rgba(41, 151, 255, .16);
+  --sd-tint-purple: rgba(191, 90, 242, .18);
+  --sd-tint-orange: rgba(255, 159, 10, .18);
+  --sd-tint-green: rgba(48, 209, 88, .18);
+  --sd-shadow: none;
+}
+
+/* ---------- frame ---------- */
+
+.content figure.step-diagram {
+  box-sizing: border-box;
+  max-width: calc(800px - 16px * 2);
+  margin: 1.8em auto;
+  padding: 20px 20px 16px;
+  background: var(--sd-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 18px;
+  box-shadow: var(--sd-shadow);
+  outline: none;
+}
+
+.content figure.step-diagram:focus-visible {
+  box-shadow: 0 0 0 3px var(--sd-tint), var(--sd-shadow);
+}
+
+.step-diagram .sd-title {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--sd-sub);
+  text-align: center;
+}
+
+.step-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.step-diagram.is-ready .sd-stage {
+  cursor: pointer;
+}
+
+/* ---------- SVG vocabulary ---------- */
+
+.step-diagram .sd-node > rect:first-child,
+.step-diagram rect.sd-box {
+  fill: var(--sd-node);
+  stroke: var(--sd-line);
+  stroke-width: 1.2;
+  transition: fill .45s, stroke .45s, stroke-width .45s;
+}
+
+.step-diagram .sd-node.is-active > rect:first-child {
+  stroke: var(--sd-accent, var(--sd-blue));
+  stroke-width: 2.2;
+  fill: var(--sd-node);
+  filter: drop-shadow(0 0 10px var(--sd-accent-tint, var(--sd-tint)));
+}
+
+.step-diagram .sd-panel {
+  fill: none;
+  stroke: var(--sd-line);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 5;
+}
+
+.step-diagram text {
+  fill: var(--sd-text);
+  font-size: 14px;
+}
+
+.step-diagram .sd-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.step-diagram .sd-sub,
+.step-diagram .sd-muted {
+  fill: var(--sd-sub);
+  font-size: 12px;
+}
+
+.step-diagram .sd-mono {
+  font-family: "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, "Courier New", monospace;
+  font-size: 12px;
+}
+
+/* table rows: a rect + text inside a <g class="sd-row"> */
+.step-diagram .sd-row > rect {
+  fill: transparent;
+  transition: fill .45s;
+}
+
+.step-diagram .sd-row > text {
+  fill: var(--sd-sub);
+  transition: fill .45s, font-weight .45s;
+}
+
+.step-diagram .sd-row.is-active > rect {
+  fill: var(--sd-accent-tint, var(--sd-tint));
+}
+
+.step-diagram .sd-row.is-active > text {
+  fill: var(--sd-accent, var(--sd-blue));
+  font-weight: 600;
+}
+
+/* wires */
+.step-diagram .sd-wire {
+  fill: none;
+  stroke: var(--sd-line);
+  stroke-width: 1.6;
+  marker-end: url(#sd-arrow);
+  transition: stroke .45s;
+}
+
+.step-diagram .sd-wire.is-active {
+  stroke: var(--sd-accent, var(--sd-blue));
+  stroke-width: 2.2;
+  stroke-dasharray: 6 5;
+  marker-end: url(#sd-arrow-on);
+  animation: sd-flow .7s linear infinite;
+}
+
+.step-diagram .sd-arrowhead {
+  fill: var(--sd-line);
+}
+
+.step-diagram .sd-arrowhead.is-on {
+  fill: var(--sd-text);
+  fill: context-stroke;
+}
+
+@keyframes sd-flow {
+  to { stroke-dashoffset: -11; }
+}
+
+/* small square bits (pending table etc.) */
+.step-diagram .sd-bit {
+  fill: none;
+  stroke: var(--sd-line);
+  stroke-width: 1.2;
+  transition: fill .35s, stroke .35s;
+}
+
+.step-diagram .sd-bit.is-active {
+  fill: var(--sd-accent, var(--sd-blue));
+  stroke: var(--sd-accent, var(--sd-blue));
+}
+
+/* the thing that travels */
+.step-diagram .sd-token > rect {
+  fill: var(--sd-accent, var(--sd-orange));
+  stroke: none;
+}
+
+.step-diagram .sd-token text {
+  fill: #fff;
+  font-weight: 600;
+}
+
+.step-diagram .sd-token .sd-token-part {
+  fill: rgba(0, 0, 0, .22);
+}
+
+/* accent helpers: put on any group to recolour it and its children */
+.step-diagram .sd-blue   { --sd-accent: var(--sd-blue);   --sd-accent-tint: var(--sd-tint); }
+.step-diagram .sd-purple { --sd-accent: var(--sd-purple); --sd-accent-tint: var(--sd-tint-purple); }
+.step-diagram .sd-orange { --sd-accent: var(--sd-orange); --sd-accent-tint: var(--sd-tint-orange); }
+.step-diagram .sd-green  { --sd-accent: var(--sd-green);  --sd-accent-tint: var(--sd-tint-green); }
+
+/* step-driven states */
+.step-diagram [data-show] {
+  transition: opacity .45s ease;
+}
+
+.step-diagram [data-show].is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.step-diagram [data-pos] {
+  transition: transform .8s cubic-bezier(.65, 0, .35, 1), opacity .45s ease;
+}
+
+.step-diagram.sd-no-anim *,
+.step-diagram.sd-no-anim *::before {
+  transition: none !important;
+}
+
+/* ---------- caption + controls ---------- */
+
+.step-diagram .sd-caption {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  min-height: 4.8em;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sd-node);
+  border: 1px solid var(--border-color);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.step-diagram .sd-caption-step {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--sd-sub);
+}
+
+.step-diagram .sd-caption-text {
+  color: var(--sd-text);
+}
+
+.step-diagram .sd-caption-text code {
+  font-size: .9em;
+}
+
+.step-diagram .sd-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.step-diagram .sd-dots {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.step-diagram .sd-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: var(--sd-line);
+  cursor: pointer;
+  transition: width .3s, background .3s;
+}
+
+.step-diagram .sd-dot.is-done {
+  background: var(--sd-sub);
+}
+
+.step-diagram .sd-dot.is-current {
+  width: 22px;
+  background: var(--sd-blue);
+}
+
+.step-diagram .sd-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--border-color);
+  background: var(--sd-node);
+  color: var(--sd-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  padding: 8px 14px;
+  border-radius: 980px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background .2s, opacity .2s, transform .1s;
+}
+
+.step-diagram .sd-btn:active {
+  transform: scale(.97);
+}
+
+.step-diagram .sd-btn:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.step-diagram .sd-play {
+  width: 34px;
+  padding: 8px 0;
+  font-size: 11px;
+}
+
+.step-diagram .sd-primary {
+  background: var(--sd-blue);
+  border-color: transparent;
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .step-diagram .sd-btn:not(:disabled):hover {
+    background: var(--sd-tint);
+  }
+  .step-diagram .sd-primary:not(:disabled):hover {
+    background: var(--sd-blue);
+    opacity: .88;
+  }
+}
+
+/* without JS the captions stay as a plain ordered list */
+.step-diagram > ol {
+  margin-top: 14px;
+  font-size: 15px;
+}
+
+@media screen and (max-width: 800px) {
+  .content figure.step-diagram {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  .content figure.step-diagram {
+    padding: 14px 10px 12px;
+    border-radius: 14px;
+  }
+  .step-diagram .sd-caption {
+    font-size: 14px;
+    padding: 10px 12px;
+  }
+  .step-diagram .sd-btn {
+    padding: 8px 11px;
+  }
+  .step-diagram .sd-dot.is-current {
+    width: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-diagram *,
+  .step-diagram *::before {
+    transition: none !important;
+    animation: none !important;
+  }
+}

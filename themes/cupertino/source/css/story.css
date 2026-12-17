@@ -1,0 +1,251 @@
+/* Story ({% story %}): Apple-style full-screen pages inside a post. */
+
+.content .story {
+  position: relative;
+  width: 100vw;
+  margin: 2em 0 2em calc(50% - 50vw);
+}
+
+/* ---------- text pages ---------- */
+
+.story .st-slide {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 96px 24px;
+}
+
+.story .st-slide > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.story .st-eyebrow {
+  font-size: clamp(17px, 1.6vw, 21px);
+  font-weight: 600;
+  color: var(--link);
+  margin-bottom: 14px;
+}
+
+.content .story .st-headline {
+  max-width: 13em;
+  font-size: clamp(40px, 6.4vw, 80px);
+  line-height: 1.06;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: var(--black);
+}
+
+.story .st-grad {
+  background-image: var(--hero-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  white-space: nowrap;
+}
+
+.content .story .st-lead {
+  max-width: 30em;
+  margin-top: 28px;
+  font-size: clamp(19px, 1.9vw, 24px);
+  line-height: 1.5;
+  font-weight: 500;
+  color: var(--black-4);
+}
+
+.content .story .st-lead b,
+.content .story .st-lead strong {
+  color: var(--black);
+}
+
+/* fade-up when a page enters (only once JS is running) */
+.story.is-ready .st-slide > * {
+  opacity: 0;
+  transform: translateY(36px);
+  transition: opacity .9s ease, transform 1.1s cubic-bezier(.16, 1, .3, 1);
+}
+
+.story.is-ready .st-slide.is-in > * {
+  opacity: 1;
+  transform: none;
+}
+
+.story.is-ready .st-slide.is-in > :nth-child(2) { transition-delay: .12s; }
+.story.is-ready .st-slide.is-in > :nth-child(3) { transition-delay: .24s; }
+.story.is-ready .st-slide.is-in > :nth-child(4) { transition-delay: .36s; }
+
+/* ---------- pinned step diagram ---------- */
+
+.story .st-pin {
+  position: relative;
+}
+
+.story .st-sticky {
+  position: sticky;
+  top: 48px;
+  box-sizing: border-box;
+  height: calc(100vh - 48px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 32px;
+}
+
+.content .story .st-sticky figure.step-diagram {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  grid-template-rows: 1fr auto auto auto 1fr;
+  grid-template-areas:
+    "stage ."
+    "stage title"
+    "stage caption"
+    "stage controls"
+    "stage .";
+  column-gap: 48px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.story .st-sticky .sd-stage   { grid-area: stage; align-self: center; }
+.story .st-sticky .sd-title   { grid-area: title; }
+.story .st-sticky .sd-caption { grid-area: caption; }
+.story .st-sticky .sd-controls { grid-area: controls; }
+
+.story .st-sticky .sd-stage svg {
+  max-height: calc(100vh - 48px - 48px);
+}
+
+.story .st-sticky .sd-title {
+  margin: 0 0 10px;
+  text-align: left;
+  font-size: 15px;
+  color: var(--link);
+}
+
+.story .st-sticky .sd-caption {
+  display: block;
+  min-height: 9.5em;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  font-size: 19px;
+  line-height: 1.6;
+}
+
+.story .st-sticky .sd-caption-step {
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.story .st-sticky .sd-controls {
+  margin-top: 18px;
+}
+
+.story .st-sticky .sd-dots {
+  justify-content: flex-start;
+}
+
+/* scrolling drives the steps, so the buttons are not needed here */
+.story .st-sticky .sd-btn {
+  display: none;
+}
+
+.story .st-sticky .sd-stage {
+  cursor: default;
+}
+
+@media screen and (max-width: 900px) {
+  .story .st-sticky {
+    padding: 12px 14px;
+  }
+  .content .story .st-sticky figure.step-diagram {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas: "title" "stage" "caption" "controls";
+    row-gap: 6px;
+  }
+  .story .st-sticky .sd-title {
+    text-align: center;
+  }
+  .story .st-sticky .sd-stage svg {
+    max-height: 52vh;
+  }
+  .story .st-sticky .sd-caption {
+    min-height: 7.5em;
+    font-size: 16px;
+  }
+  .story .st-sticky .sd-controls {
+    margin-top: 4px;
+  }
+  .story .st-sticky .sd-dots {
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story.is-ready .st-slide > * {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* ---------- reading pages ({% page doc %}) ---------- */
+
+.story .st-doc {
+  align-items: stretch;
+  text-align: left;
+  padding-top: 88px;
+  padding-bottom: 72px;
+}
+
+.story .st-doc > * {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.story .st-doc > * + * {
+  margin-top: 1em;
+}
+
+.content .story .st-doc h1 {
+  font-size: clamp(32px, 4.4vw, 48px);
+  line-height: 1.1;
+  letter-spacing: -.015em;
+  margin-bottom: .2em;
+}
+
+.content .story .st-doc h2 {
+  font-size: clamp(26px, 3.2vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  margin-bottom: .1em;
+}
+
+.content .story .st-doc h1 + h2 {
+  margin-top: 1.2em;
+}
+
+.content .story .st-doc table,
+.content .story .st-doc .highlight {
+  margin-top: 1.4em;
+  margin-bottom: 0;
+}
+
+/* a headline page with only a headline */
+.content .story .st-slide > .st-headline:only-child {
+  max-width: 15em;
+}
+
