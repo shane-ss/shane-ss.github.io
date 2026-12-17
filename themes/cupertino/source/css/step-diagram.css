@@ -203,6 +203,27 @@ body[data-color-scheme="dark"] {
   stroke: var(--sd-accent, var(--sd-blue));
 }
 
+/* a signal trace (logic waveform), drawn in the group's accent colour */
+.step-diagram .sd-wave {
+  fill: none;
+  stroke: var(--sd-accent, var(--sd-blue));
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* brackets that group a range ("this span is the CRC field") */
+.step-diagram .sd-brace {
+  fill: none;
+  stroke: var(--sd-accent, var(--sd-line));
+  stroke-width: 1.4;
+}
+
+/* a wire that should only change colour, not flow (markers, pointers) */
+.step-diagram .sd-wire.is-static.is-active {
+  stroke-dasharray: none;
+  animation: none;
+}
+
 /* the thing that travels */
 .step-diagram .sd-token > rect {
   fill: var(--sd-accent, var(--sd-orange));

@@ -45,6 +45,9 @@
 | `sd-bit` | 小方块（如 pending 位），激活时填色 |
 | `sd-token` | 跑动的“数据包”胶囊，`sd-token-part` 是胶囊里颜色深一点的分段 |
 | `sd-panel` | 虚线分组框 |
+| `sd-wave` | 信号波形线（如总线电平），用所在分组的强调色 |
+| `sd-brace` | 括号线，标出一段范围（如“这几位是 CRC 段”） |
+| `sd-wire is-static` | 激活时只变色、不流动的连线，适合做指示箭头 |
 | `sd-label` / `sd-sub` / `sd-muted` / `sd-mono` | 文字：标题、副标题、弱化、等宽 |
 | `sd-blue` / `sd-purple` / `sd-orange` / `sd-green` | 强调色，加在任意元素或分组上 |
 
