@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+    <head prefix="og: https://ogp.me/ns#">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  
+  <script>if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('js-reveal')</script>
+  
+  
+  <title>ARM 上的 PCIe MSI 中断：从一次内存写到 CPU 响应 - Shane</title>
+  
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="alternate icon" type="image/png" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  
+  
+    <link rel='manifest' href='/manifest.json'>
+  
+
+  
+  
+  
+  <meta property="og:title" content="ARM 上的 PCIe MSI 中断：从一次内存写到 CPU 响应 - Shane" />
+  
+  <meta property="og:type" content="article" />
+  
+  <meta property="og:url" content="https://shane-ss.github.io/2026/12/16/3903606465.html" />
+  
+  <meta property="og:image" content="/icon-512.png" />
+  
+  <meta property="og:article:published_time" content="2026-12-16T14:00:00.000Z" />
+  
+  <meta property="og:article:author" content="Shane" />
+  
+  
+
+  
+<link rel="stylesheet" href="/css/var.css">
+
+  
+<link rel="stylesheet" href="/css/main.css">
+
+  
+<link rel="stylesheet" href="/css/typography.css">
+
+  
+<link rel="stylesheet" href="/css/code-highlighting.css">
+
+  
+<link rel="stylesheet" href="/css/components.css">
+
+  
+<link rel="stylesheet" href="/css/nav.css">
+
+  
+<link rel="stylesheet" href="/css/paginator.css">
+
+  
+<link rel="stylesheet" href="/css/footer.css">
+
+  
+<link rel="stylesheet" href="/css/post-list.css">
+
+  
+  
+  
+<link rel="stylesheet" href="/css/toc.css">
+
+  
+  
+  
+  
+  
+<link rel="stylesheet" href="/css/post.css">
+
+  
+  
+  
+<link rel="stylesheet" href="/css/step-diagram.css">
+
+  <script src="/js/step-diagram.js" defer></script>
+  
+  
+  
+<link rel="stylesheet" href="/css/story.css">
+
+  <script src="/js/story.js" defer></script>
+  
+  
+  
+  
+  
+
+  
+<meta name="generator" content="Hexo 7.3.0"></head>
+    <body
+        data-color-scheme="auto"
+        data-uppercase-categories="false"
+        
+        data-config-root="/"
+        
+        
+    >
+        <nav id="theme-nav">
+    <div class="inner">
+        <a class="title" href="/"><img class="nav-logo" src="/logo.svg" alt="" width="24" height="24">Shane</a>
+        <div class="nav-arrow"></div>
+        <div class="nav-items">
+            <a class="nav-item nav-item-home" href="/">主页</a>
+            
+            
+            <a class="nav-item" href="/archives/">归档</a>
+            
+            
+            
+            <a class="nav-item" href="/tags/">标签</a>
+            
+            
+            
+            <a class="nav-item nav-item-github nav-item-icon" href="https://github.com/shane-ss" target="_blank" aria-label="GitHub">&nbsp;</a>
+            
+            
+        </div>
+    </div>
+</nav>
+        
+<div class="reading-progress" aria-hidden="true"></div>
+<article class="post">
+    <div class="meta">
+        
+
+        <div class="date" id="date">
+            
+            <time datetime="2026-12-16T14:00:00.000Z">2026年12月16日</time>
+            
+            <span>约 8 分钟</span>
+        </div>
+
+        <h1 class="title">ARM 上的 PCIe MSI 中断：从一次内存写到 CPU 响应</h1>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="content">
+        <div class="story">
+<section class="st-page"><p class="st-eyebrow">PCIe · ARM · GIC</p>
+<p class="st-headline">MSI：中断，<span class="st-grad">只是一次写</span>。</p>
+<p class="st-lead">设备往一个约定的地址写一个约定的数，这次写就是中断。没有中断线，没有电平，只有一次普通的 PCIe 存储器写。</p></section>
+
+<section class="st-page"><p class="st-eyebrow">难点在哪</p>
+<p class="st-headline">难的是<span class="st-grad">写完之后</span>。</p>
+<p class="st-lead">在 ARM 上，这次写要经过 GIC 的翻译，才变成某个 CPU 核上的一个中断号。下面按数据流向把这条路走一遍，最后给出排查思路。具体 CPU 型号和操作系统不重要，原理都一样。</p></section>
+
+<section class="st-page"><p class="st-eyebrow">全景</p>
+<p class="st-headline">一次写，<span class="st-grad">五个部件</span>。</p>
+<p class="st-lead">设备、PCIe 控制器、GIC ITS、Redistributor、CPU 核。往下翻，跟着设备 01:00.0 发出的 EventID 3，看它怎么变成 CPU2 上的 LPI 8195。</p></section>
+
+<section>
+<figure class="step-diagram"><figcaption class="sd-title">一次 MSI 的旅程</figcaption><svg viewbox="0 0 640 470" role="img" aria-label="MSI 从设备经 PCIe 控制器、GIC ITS 查表、Redistributor 到达 CPU 的过程">
+  <!-- 上排：设备、RC、ITS -->
+  <g class="sd-node sd-blue" data-active="2">
+    <rect x="20" y="46" width="150" height="74" rx="14"/>
+    <text class="sd-label" x="95" y="78" text-anchor="middle">设备（EP）</text>
+    <text class="sd-sub sd-mono" x="95" y="100" text-anchor="middle">BDF 01:00.0</text>
+  </g>
+  <g class="sd-node sd-blue" data-active="3">
+    <rect x="245" y="46" width="150" height="74" rx="14"/>
+    <text class="sd-label" x="320" y="78" text-anchor="middle">PCIe 控制器</text>
+    <text class="sd-sub" x="320" y="100" text-anchor="middle">RC（根复合体）</text>
+  </g>
+  <g class="sd-node sd-purple" data-active="4-6">
+    <rect x="470" y="46" width="150" height="74" rx="14"/>
+    <text class="sd-label" x="545" y="78" text-anchor="middle">GIC ITS</text>
+    <text class="sd-sub sd-mono" x="545" y="100" text-anchor="middle">GITS_TRANSLATER</text>
+  </g>
+  <path class="sd-wire sd-blue" data-active="2" d="M170,83 H241"/>
+  <path class="sd-wire sd-blue" data-active="3" d="M395,83 H466"/>
+
+  <!-- 中间：ITS 的三张表 -->
+  <rect class="sd-panel" x="20" y="148" width="600" height="156" rx="14"/>
+  <text class="sd-muted" x="604" y="296" text-anchor="end">这几张表都在内存里，由 ITS 命令维护</text>
+  <path class="sd-wire sd-purple" data-active="4" d="M545,120 V134 H123 V174"/>
+
+  <g class="sd-node sd-purple" data-active="4">
+    <rect x="36" y="178" width="174" height="96" rx="12"/>
+    <text class="sd-label" x="123" y="199" text-anchor="middle">Device Table</text>
+    <g class="sd-row"><rect x="44" y="208" width="158" height="20" rx="6"/><text class="sd-mono" x="123" y="222" text-anchor="middle">0x0008 → ITT_a</text></g>
+    <g class="sd-row" data-active="4"><rect x="44" y="230" width="158" height="20" rx="6"/><text class="sd-mono" x="123" y="244" text-anchor="middle">0x0100 → ITT_b</text></g>
+    <g class="sd-row"><rect x="44" y="252" width="158" height="20" rx="6"/><text class="sd-mono" x="123" y="266" text-anchor="middle">0x0200 → ITT_c</text></g>
+  </g>
+  <g class="sd-node sd-purple" data-active="5">
+    <rect x="233" y="178" width="174" height="96" rx="12"/>
+    <text class="sd-label" x="320" y="199" text-anchor="middle">ITT_b（01:00.0）</text>
+    <g class="sd-row"><rect x="241" y="208" width="158" height="20" rx="6"/><text class="sd-mono" x="320" y="222" text-anchor="middle">Ev 2 → 8194, C1</text></g>
+    <g class="sd-row" data-active="5"><rect x="241" y="230" width="158" height="20" rx="6"/><text class="sd-mono" x="320" y="244" text-anchor="middle">Ev 3 → 8195, C2</text></g>
+    <g class="sd-row"><rect x="241" y="252" width="158" height="20" rx="6"/><text class="sd-mono" x="320" y="266" text-anchor="middle">Ev 4 → 8196, C0</text></g>
+  </g>
+  <g class="sd-node sd-purple" data-active="6">
+    <rect x="430" y="178" width="174" height="96" rx="12"/>
+    <text class="sd-label" x="517" y="199" text-anchor="middle">Collection Table</text>
+    <g class="sd-row"><rect x="438" y="208" width="158" height="20" rx="6"/><text class="sd-mono" x="517" y="222" text-anchor="middle">C0 → CPU0 RD</text></g>
+    <g class="sd-row"><rect x="438" y="230" width="158" height="20" rx="6"/><text class="sd-mono" x="517" y="244" text-anchor="middle">C1 → CPU1 RD</text></g>
+    <g class="sd-row" data-active="6"><rect x="438" y="252" width="158" height="20" rx="6"/><text class="sd-mono" x="517" y="266" text-anchor="middle">C2 → CPU2 RD</text></g>
+  </g>
+  <path class="sd-wire sd-purple" data-active="5" d="M210,240 H229"/>
+  <path class="sd-wire sd-purple" data-active="6" d="M407,240 H426"/>
+
+  <!-- 下排：LPI 配置表、Redistributor、CPU -->
+  <path class="sd-wire sd-green" data-active="6-7" d="M517,274 V330 H320 V362"/>
+  <g class="sd-node sd-green" data-active="7">
+    <rect x="20" y="366" width="166" height="90" rx="14"/>
+    <text class="sd-label" x="103" y="388" text-anchor="middle">LPI 配置表</text>
+    <g class="sd-row"><rect x="28" y="396" width="150" height="18" rx="6"/><text class="sd-mono" x="103" y="409" text-anchor="middle">8194 · 0xA0 · 使能</text></g>
+    <g class="sd-row" data-active="7"><rect x="28" y="415" width="150" height="18" rx="6"/><text class="sd-mono" x="103" y="428" text-anchor="middle">8195 · 0xA0 · 使能</text></g>
+    <g class="sd-row"><rect x="28" y="434" width="150" height="18" rx="6"/><text class="sd-mono" x="103" y="447" text-anchor="middle">8196 · 0xA0 · 关</text></g>
+  </g>
+  <g class="sd-node sd-green" data-active="7">
+    <rect x="245" y="366" width="150" height="90" rx="14"/>
+    <text class="sd-label" x="320" y="392" text-anchor="middle">Redistributor</text>
+    <text class="sd-sub" x="320" y="411" text-anchor="middle">CPU2 · pending 表</text>
+    <rect class="sd-bit" x="258" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="274" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="290" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="306" y="424" width="12" height="12" rx="3" data-active="7"/>
+    <rect class="sd-bit" x="322" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="338" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="354" y="424" width="12" height="12" rx="3"/>
+    <rect class="sd-bit" x="370" y="424" width="12" height="12" rx="3"/>
+  </g>
+  <g class="sd-node sd-green" data-active="8">
+    <rect x="470" y="366" width="150" height="90" rx="14"/>
+    <text class="sd-label" x="545" y="392" text-anchor="middle">CPU2</text>
+    <text class="sd-sub sd-mono" x="545" y="411" text-anchor="middle">ICC_IAR1_EL1</text>
+    <text class="sd-mono" x="545" y="438" text-anchor="middle" data-show="8">→ my_handler()</text>
+  </g>
+  <path class="sd-wire sd-green" data-active="7" d="M186,411 H241"/>
+  <path class="sd-wire sd-green" data-active="8" d="M395,411 H466"/>
+
+  <!-- 跑动的那次写 -->
+  <g class="sd-token sd-orange" data-show="2-5" data-pos="2:95,22 3:320,22 4:545,22">
+    <rect x="-80" y="-13" width="160" height="26" rx="13"/>
+    <text class="sd-mono" x="0" y="4" text-anchor="middle" data-show="2">MWr · data = 3</text>
+    <g data-show="3-">
+      <rect class="sd-token-part" x="-80" y="-13" width="84" height="26" rx="13"/>
+      <text class="sd-mono" x="-38" y="4" text-anchor="middle">Dev 0x0100</text>
+      <text class="sd-mono" x="42" y="4" text-anchor="middle">Event 3</text>
+    </g>
+  </g>
+  <g class="sd-token sd-orange" data-show="6-" data-pos="6:517,330 7:320,330 8:545,330">
+    <rect x="-70" y="-13" width="140" height="26" rx="13"/>
+    <text class="sd-mono" x="0" y="4" text-anchor="middle">LPI 8195 → CPU2</text>
+  </g>
+</svg>
+<ol>
+  <li>一次 MSI 要走的路：设备 → PCIe 控制器 → GIC ITS（查三张表）→ 目标 CPU 的 Redistributor → CPU 核。往下翻，跟着一次中断走一遍。</li>
+  <li>设备往 Message Address 写 Message Data。地址是 ITS 的门铃寄存器 <code>GITS_TRANSLATER</code>，数据是 3。这就是一次普通的 PCIe 存储器写（MWr），和 DMA 数据走同一条路。</li>
+  <li>RC 把这次写转给 ITS，同时把请求者 ID <code>01:00.0</code> 作为 <b>DeviceID</b>（0x0100）一起交过去。DeviceID 是硬件填的，设备没法伪造；写入的数据 3 就是 <b>EventID</b>。</li>
+  <li>ITS 先用 DeviceID 查 <b>Device Table</b>，找到这个设备专属的中断翻译表 ITT_b。</li>
+  <li>再用 EventID 查 <b>ITT</b>：Event 3 对应 <b>LPI 8195</b>，属于 Collection C2。</li>
+  <li>最后查 <b>Collection Table</b>：C2 绑定的是 CPU2 的 Redistributor。翻译完成，这次写变成了“发给 CPU2 的 LPI 8195”。</li>
+  <li>CPU2 的 Redistributor 在 pending 表里把 8195 置位，再查 <b>LPI 配置表</b>：已使能、优先级 0xA0，于是上报给 CPU2。如果没使能，它会一直 pending，等使能后再报，不会丢。</li>
+  <li>CPU2 读 <code>ICC_IAR1_EL1</code> 得到 8195，pending 随即清掉（LPI 没有 active 态）。内核找到对应的 Linux irq，调用驱动的处理函数，最后写 <code>ICC_EOIR1_EL1</code> 结束。</li>
+</ol></figure>
+</section>
+
+<section class="st-page st-doc"><h1 id="为什么要-MSI"><a href="#为什么要-MSI" class="headerlink" title="为什么要 MSI"></a>为什么要 MSI</h1><p>传统 PCI 用 INTA~INTD 四根共享的中断线，有几个老问题：</p>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>INTx</th>
+<th>MSI</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>中断数量</td>
+<td>每个功能最多 1 根，还要和别人共享</td>
+<td>MSI 最多 32 个，MSI-X 最多 2048 个</td>
+</tr>
+<tr>
+<td>共享</td>
+<td>多个设备一根线，处理函数要挨个问“是不是你”</td>
+<td>每个向量独占，不用轮询</td>
+</tr>
+<tr>
+<td>顺序</td>
+<td>中断走边带线，可能比 DMA 数据先到</td>
+<td>中断本身是一次写，按 PCIe 保序规则排在之前的 DMA 写后面</td>
+</tr>
+<tr>
+<td>布线</td>
+<td>需要物理线和路由表</td>
+<td>不需要额外的线（PCIe 本身也没有中断线，INTx 是用消息模拟的）</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page"><p class="st-eyebrow">最容易被忽略的好处</p>
+<p class="st-headline">收到中断，<span class="st-grad">数据已经落地</span>。</p>
+<p class="st-lead">MSI 本身是一次写，按 PCIe 保序规则排在之前的 DMA 写后面。所以<b>收到中断就可以直接读 DMA 数据</b>，不用再做一次“刷写”读来保证顺序。</p></section>
+
+<section class="st-page st-doc"><h1 id="设备侧：MSI-Capability"><a href="#设备侧：MSI-Capability" class="headerlink" title="设备侧：MSI Capability"></a>设备侧：MSI Capability</h1><p>设备在配置空间的 Capability 链表里挂一个 ID &#x3D; 0x05 的 MSI 结构，软件通过它告诉设备“往哪写、写什么”。</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>MSI Enable</td>
+<td>置 1 后设备用 MSI，不再发 INTx</td>
+</tr>
+<tr>
+<td>Multiple Message Capable（只读）</td>
+<td>设备<strong>最多支持</strong>的向量数，2 的幂：1、2、4…32</td>
+</tr>
+<tr>
+<td>Multiple Message Enable</td>
+<td>软件<strong>实际分配</strong>的向量数，不能超过上一项</td>
+</tr>
+<tr>
+<td>64 bit Address Capable</td>
+<td>地址是否有高 32 位，决定 Data 字段在 +0x08 还是 +0x0C</td>
+</tr>
+<tr>
+<td>Per-Vector Masking Capable</td>
+<td>可选，有的话每个向量能单独屏蔽</td>
+</tr>
+<tr>
+<td>Message Address</td>
+<td>设备要写的地址，即中断控制器的“门铃”寄存器</td>
+</tr>
+<tr>
+<td>Message Data</td>
+<td>设备要写的数</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page st-doc"><h2 id="三个要点"><a href="#三个要点" class="headerlink" title="三个要点"></a>三个要点</h2><ul>
+<li><strong>多个向量共用一个地址和一个数据基值</strong>。分配了 2^N 个向量时，设备把向量号填进 Data 的低 N 位。所以 Data 基值必须按 2^N 对齐，否则不同向量会撞号。</li>
+<li><strong>发 MSI 就是做一次 DMA 写</strong>，所以 Command 寄存器的 Bus Master Enable 必须打开，否则 MSI 根本发不出来。这是最常见的“MSI 不来”的原因之一。</li>
+<li><strong>MSI 没有应答</strong>。协议上 CPU 处理完不需要通知设备，设备想发下一个就直接发。</li>
+</ul>
+</section>
+
+<section class="st-page st-doc"><h2 id="MSI-X"><a href="#MSI-X" class="headerlink" title="MSI-X"></a>MSI-X</h2><p>MSI-X 是 MSI 的加强版：向量表放在某个 BAR 指向的内存里，<strong>每个向量有自己独立的地址、数据和屏蔽位</strong>，最多 2048 个。它不要求向量数是 2 的幂，也不要求数据对齐，还能把不同向量送到不同的 CPU。网卡、NVMe 这类多队列设备基本都用 MSI-X。</p>
+<p>除了“地址&#x2F;数据从哪来”不同，MSI-X 在下游的路径和 MSI 完全一样。</p>
+</section>
+
+<section class="st-page"><p class="st-eyebrow">中断控制器侧</p>
+<p class="st-headline">ARM 靠 <span class="st-grad">GIC</span> 接住这次写。</p>
+<p class="st-lead">x86 的 MSI 地址是固定的 0xFEEx_xxxx 区间，数据里直接编码了中断向量和目标 CPU。ARM 不一样，常见有两种方案：GICv2m 和 GICv3 ITS。</p></section>
+
+<section class="st-page st-doc"><h1 id="中断控制器侧：ARM-怎么接住这次写"><a href="#中断控制器侧：ARM-怎么接住这次写" class="headerlink" title="中断控制器侧：ARM 怎么接住这次写"></a>中断控制器侧：ARM 怎么接住这次写</h1><h2 id="GICv2m：简单映射到-SPI"><a href="#GICv2m：简单映射到-SPI" class="headerlink" title="GICv2m：简单映射到 SPI"></a>GICv2m：简单映射到 SPI</h2><p>GICv2 本身不懂消息中断，GICv2m 是给它加的一个小扩展：提供一个门铃寄存器 <code>MSI_SETSPI_NS</code>，<strong>写进去的数就是 SPI 中断号</strong>，然后按普通 SPI 走。</p>
+<ul>
+<li>优点：简单，没有表要建。</li>
+<li>缺点：SPI 数量有限，而且设备写的数就是中断号，设备能“随便触发”任何一个 SPI，没有隔离。</li>
+</ul>
+</section>
+
+<section class="st-page st-doc"><h2 id="GICv3-ITS：带翻译的消息中断"><a href="#GICv3-ITS：带翻译的消息中断" class="headerlink" title="GICv3 ITS：带翻译的消息中断"></a>GICv3 ITS：带翻译的消息中断</h2><p>GICv3 为消息中断专门定义了一类中断，叫 <strong>LPI</strong>（Locality-specific Peripheral Interrupt），中断号从 8192 开始，数量可以很大。把 MSI 翻译成 LPI 的部件叫 <strong>ITS</strong>（Interrupt Translation Service）。</p>
+<p>ITS 对外只有一个写入口 <code>GITS_TRANSLATER</code>，所有设备的 MSI 都写到这里。ITS 收到一次写时手里有两样东西：</p>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>来源</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>DeviceID</strong></td>
+<td>写请求是谁发的。PCIe 上就是请求者 ID（Bus&#x2F;Dev&#x2F;Func，16 位），由 RC 通过边带信号传给 ITS，中间可能按平台的映射规则（设备树 <code>msi-map</code> 或 ACPI IORT）做一次换算</td>
+</tr>
+<tr>
+<td><strong>EventID</strong></td>
+<td>写入的数据，也就是 Message Data</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page"><p class="st-eyebrow">ITS 比 GICv2m 多出来的东西</p>
+<p class="st-headline">身份，<span class="st-grad">由硬件盖章</span>。</p>
+<p class="st-lead">DeviceID 是硬件填的，设备伪造不了。所以每个设备<b>只能触发分配给自己的中断</b>，这是 ITS 多出来的隔离能力，也是虚拟化直通设备的基础。</p></section>
+
+<section class="st-page st-doc"><h2 id="ITS-的几张表"><a href="#ITS-的几张表" class="headerlink" title="ITS 的几张表"></a>ITS 的几张表</h2><p>ITS 用几张放在内存里的表完成翻译：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">DeviceID ──Device Table──▶ 这个设备的 ITT（中断翻译表）</span><br><span class="line">EventID  ──ITT──────────▶ LPI 号 + Collection</span><br><span class="line">Collection ──Collection Table──▶ 目标 Redistributor（哪个 CPU 核）</span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>表</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Device Table</td>
+<td>DeviceID → 该设备的 ITT 地址</td>
+</tr>
+<tr>
+<td>ITT</td>
+<td>每个设备一张，EventID → LPI 号 + Collection</td>
+</tr>
+<tr>
+<td>Collection Table</td>
+<td>Collection → 目标 CPU 的 Redistributor</td>
+</tr>
+<tr>
+<td>LPI 配置表</td>
+<td>所有 CPU 共享，每个 LPI 一个字节：优先级 + 使能位</td>
+</tr>
+<tr>
+<td>LPI pending 表</td>
+<td>每个 Redistributor 一张，记录哪些 LPI 在等待处理</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page st-doc"><h2 id="ITS-命令"><a href="#ITS-命令" class="headerlink" title="ITS 命令"></a>ITS 命令</h2><p>软件不直接改前三张表，而是往 ITS 的<strong>命令队列</strong>里发命令，ITS 自己去维护：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MAPD</code></td>
+<td>给某个 DeviceID 绑定一张 ITT</td>
+</tr>
+<tr>
+<td><code>MAPC</code></td>
+<td>把某个 Collection 绑到某个 CPU</td>
+</tr>
+<tr>
+<td><code>MAPTI</code></td>
+<td>在 ITT 里建一条映射：EventID → LPI + Collection</td>
+</tr>
+<tr>
+<td><code>MOVI</code></td>
+<td>改某个中断的目标 Collection，即修改 CPU 亲和性</td>
+</tr>
+<tr>
+<td><code>INV</code> &#x2F; <code>INVALL</code></td>
+<td>让 ITS 重新读 LPI 配置表（改了使能、优先级后要发）</td>
+</tr>
+<tr>
+<td><code>SYNC</code></td>
+<td>等前面的命令全部生效</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page st-doc"><h2 id="翻译之后"><a href="#翻译之后" class="headerlink" title="翻译之后"></a>翻译之后</h2><p>翻译成功后，ITS 在目标 Redistributor 的 pending 表里把这个 LPI 置位。Redistributor 再看配置表：使能了就按优先级上报给 CPU；没使能就<strong>一直保持 pending</strong>，等使能后再报。所以屏蔽期间来的 MSI 不会丢，但同一个 LPI 来多次也只记一次。</p>
+<p>LPI 还有两个和普通中断不同的特点：它没有 active 状态，CPU 一应答 pending 就清掉，相当于边沿触发；它只能是 Group 1 非安全中断，供操作系统使用。</p>
+</section>
+
+<section class="st-page st-doc"><h1 id="软件侧：一次-MSI-是怎么配好的"><a href="#软件侧：一次-MSI-是怎么配好的" class="headerlink" title="软件侧：一次 MSI 是怎么配好的"></a>软件侧：一次 MSI 是怎么配好的</h1><p>以 Linux 为例，驱动通常只写两行：</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">nvec = pci_alloc_irq_vectors(pdev, <span class="number">1</span>, <span class="number">8</span>, PCI_IRQ_MSIX | PCI_IRQ_MSI);</span><br><span class="line">request_irq(pci_irq_vector(pdev, <span class="number">0</span>), my_handler, <span class="number">0</span>, <span class="string">&quot;mydev&quot;</span>, priv);</span><br></pre></td></tr></table></figure>
+
+<p>背后是一条分层的 irq domain 链：<strong>PCI-MSI → ITS → GICv3</strong>，每一层负责自己那一段：</p>
+<ol>
+<li><strong>算 DeviceID</strong>：根据设备的 BDF 和 <code>msi-map</code> &#x2F; IORT 算出 ITS 看到的 DeviceID。</li>
+<li><strong>建设备</strong>：为这个 DeviceID 分配 ITT，发 <code>MAPD</code>。</li>
+<li><strong>分配中断号</strong>：从 LPI 号池里拿一段号，每个向量一个 EventID。</li>
+<li><strong>建映射</strong>：对每个向量发 <code>MAPTI</code>，把 EventID 映射到 LPI 和目标 CPU。</li>
+<li><strong>生成消息</strong>：地址 &#x3D; <code>GITS_TRANSLATER</code> 的物理地址，数据 &#x3D; EventID。</li>
+<li><strong>写回设备</strong>：把地址和数据写进设备的 MSI &#x2F; MSI-X 结构，打开 MSI Enable。</li>
+<li><strong>使能</strong>：<code>request_irq</code> 时把 LPI 配置表里对应的使能位置 1，并发 <code>INV</code>。</li>
+</ol>
+</section>
+
+<section class="st-page st-doc"><h2 id="中断来了以后"><a href="#中断来了以后" class="headerlink" title="中断来了以后"></a>中断来了以后</h2><p>路径反过来：CPU 读 <code>ICC_IAR1_EL1</code> 拿到 LPI 号，GIC 驱动在 domain 里查出对应的 Linux irq，调用驱动的处理函数，最后写 <code>ICC_EOIR1_EL1</code> 结束。</p>
+<p>其他操作系统或裸机的流程也是这几步，只是封装不同：有的 BSP 只给一个“分配 LPI”的接口，建表、发命令都在里面完成；有的系统中断号空间有限，需要自己规划 LPI 号和设备的对应关系。</p>
+</section>
+
+<section class="st-page"><p class="st-eyebrow">万变不离其宗</p>
+<p class="st-headline">设备要知道<span class="st-grad">往哪写、写什么</span>。</p>
+<p class="st-lead">ITS 要知道这次写该翻译成什么。软件要做的，就是把这两头都配好。</p></section>
+
+<section class="st-page st-doc"><h1 id="排查思路"><a href="#排查思路" class="headerlink" title="排查思路"></a>排查思路</h1><p>MSI 出问题时，沿着数据流从头往后查最快。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>优先检查</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>一个中断都不来</td>
+<td>Bus Master 是否打开；MSI Enable 是否置位；Message Address 是否是 ITS 门铃地址</td>
+</tr>
+<tr>
+<td>第 0 个向量正常，其他向量不来</td>
+<td>分配的向量数是否超过设备支持的数量；Data 基值是否按向量数对齐</td>
+</tr>
+<tr>
+<td>中断计数不涨，但设备确实发了</td>
+<td>LPI 是否使能（使能后是否发了 <code>INV</code>）；DeviceID 映射是否和硬件一致</td>
+</tr>
+<tr>
+<td>来过一次后再也不来</td>
+<td>设备是否在等驱动“确认”：有些设备（尤其是 FPGA 自定义逻辑）要求读某个寄存器才放行下一个中断，这不是 MSI 协议的要求，而是设备自己的设计</td>
+</tr>
+<tr>
+<td>偶发丢中断</td>
+<td>同一个 LPI 在处理完之前又来了一次，两次被合并成一次；处理函数要做到一次中断处理完所有待办事项</td>
+</tr>
+</tbody></table>
+</section>
+
+<section class="st-page st-doc"><h2 id="分段定位"><a href="#分段定位" class="headerlink" title="分段定位"></a>分段定位</h2><p>一个实用的分段方法：<strong>让设备发一个测试 MSI</strong>（很多设备或 FPGA 逻辑都留了软件触发的接口）。能收到，说明 PCIe → ITS → CPU 这条路是通的，问题在设备内部的中断源；收不到，再往中断控制器和软件配置上查。</p>
+<p>Linux 下常用的观察手段：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">lspci -vv -s 01:00.0      <span class="comment"># 看 MSI: Enable+ Count=4/8，以及 Address / Data</span></span><br><span class="line"><span class="built_in">cat</span> /proc/interrupts      <span class="comment"># ITS-PCI-MSI / ITS-PCI-MSIX 行，看计数和落在哪个 CPU</span></span><br></pre></td></tr></table></figure></section>
+
+<section class="st-page st-doc"><h1 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h1><ul>
+<li>MSI 的本质是<strong>设备发起的一次存储器写</strong>，地址是中断控制器的门铃，数据标识是哪个中断。</li>
+<li>在 ARM GICv3 上，ITS 用 <strong>(DeviceID, EventID)</strong> 查表，翻译成 <strong>LPI 号和目标 CPU</strong>；DeviceID 由硬件给出，保证了设备之间的隔离。</li>
+<li>软件要做的就是两件事：<strong>在 ITS 里建好映射</strong>，<strong>把门铃地址和数据告诉设备</strong>。</li>
+</ul>
+</section>
+
+<section class="st-page"><p class="st-headline">记住这条链路，<span class="st-grad">问题都能按段定位</span>。</p></section>
+</div>
+
+    </div>
+
+    
+    <div class="about">
+        <h1>关于本文</h1>
+        <div class="details">
+            <p>由 Shane 撰写, 采用 <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by-nc/4.0">CC BY-NC 4.0</a> 许可协议.</p>
+        </div>
+        
+        <p class="tags">
+            
+            <a href="/tags/PCIe/" class="tag">#PCIe</a><a href="/tags/MSI/" class="tag">#MSI</a><a href="/tags/ARM/" class="tag">#ARM</a><a href="/tags/GIC/" class="tag">#GIC</a><a href="/tags/中断/" class="tag">#中断</a>
+        </p>
+        
+    </div>
+    
+
+    <div class="container post-prev-next">
+        
+        <a href="/2026/12/17/415235557.html" class="next">
+            <div>
+                <div class="text">
+                    <p class="label">下一篇</p>
+                    <h3 class="title">CAN 总线：两根线上的仲裁、帧和错误处理</h3>
+                </div>
+            </div>
+        </a>
+        
+        
+        <a href="/2026/11/30/724476246.html" class="prev">
+            <div>
+                <div class="text">
+                    <p class="label">上一篇</p>
+                    <h3 class="title">GitLab 19.6 CE 右侧空白 Duo 面板关不掉：现象、原因与解决</h3>
+                </div>
+            </div>
+        </a>
+        
+    </div>
+
+    
+        
+        
+    
+</article>
+
+        <footer>
+    <div class="inner">
+        <div class="copyright">
+            <span>&copy; 2026 Shane</span><span class="sep">|</span><span>由 <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a> 驱动</span>
+            
+        </div>
+        
+        <div class="color-scheme-toggle" role="radiogroup" id="theme-color-scheme-toggle">
+            <label>
+                <input type="radio" value="light">
+                <span>浅色</span>
+            </label>
+            <label>
+                <input type="radio" value="dark">
+                <span>深色</span>
+            </label>
+            <label>
+                <input type="radio" value="auto">
+                <span>自动</span>
+            </label>
+        </div>
+        
+    </div>
+</footer>
+
+
+        
+<script src="/js/main.js"></script>
+
+        
+        
+        
+
+    </body>
+</html>
